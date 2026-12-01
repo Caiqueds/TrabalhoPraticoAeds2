@@ -6,6 +6,7 @@
 */
 
 #include <stdlib.h>
+#include <string.h>
 
 
 #include "ordenacao_busca.h"
@@ -13,6 +14,7 @@
 #include "particoes.h"
 #include "intercalacao.h"
 #include "arvore_binaria.h"
+#include "arvore_B_mais.h"
 
 static int le_inteiro(int *valor) {
     int resultado = scanf("%d", valor);
@@ -82,6 +84,15 @@ int main(){
     FILE* arqArvoreBinariaExterna = fopen("ArvoreBinariaExternaFunc.dat", "wb+");
     if(arqArvoreBinariaExterna == NULL) {
         printf("Arquivo ArvoreBinariaExternaFunc.dat não encontrado.\n");
+        return 1;
+    }
+
+    /*arquivos da árvore B+: metadados, índice (nós internos) e dados (folhas)*/
+    FILE* arqBMaisMeta = fopen("BMaisMetadados.dat", "wb+");
+    FILE* arqBMaisIndice = fopen("BMaisIndice.dat", "wb+");
+    FILE* arqBMaisDados = fopen("BMaisDados.dat", "wb+");
+    if(arqBMaisMeta == NULL || arqBMaisIndice == NULL || arqBMaisDados == NULL) {
+        printf("Erro ao criar os arquivos da arvore B+.\n");
         return 1;
     }
 
@@ -266,10 +277,23 @@ int main(){
                 }else printf("Base de dados inexistente para ser ordenada, crie utilizando a opção 1 do menu!!!\n");
                 break;
             case (12):
-                printf("Método a ser implementado na parte II do trabalho.\n");
                 if(crioubase==1){
-                    ;//criar_arvore_B+();
-                }else printf("Base de dados inexistente para ser ordenada, crie utilizando a opção 1 do menu!!!\n");
+                    criar_arvore_b_mais(arq, nFunc, arqBMaisMeta, arqBMaisIndice, arqBMaisDados);
+                    imprime_indice_b_mais(arqBMaisMeta, arqBMaisIndice, arqBMaisDados);
+                    imprime_folhas_b_mais(arqBMaisMeta, arqBMaisIndice, arqBMaisDados);
+
+                    char nomeBusca[TAM_NOME];
+                    printf("\n\nInforme o nome do funcionario procurado (digite -1 caso nao queira procurar): ");
+                    scanf(" %199[^\n]", nomeBusca);
+                    normaliza_nome(nomeBusca);
+                    if(strcmp(nomeBusca, "-1") != 0){
+                        TFunc *achou = busca_b_mais(nomeBusca, arqBMaisMeta, arqBMaisIndice, arqBMaisDados);
+                        if(achou != NULL){
+                            imprime_funcionario(achou);
+                            free(achou);
+                        }else printf("Funcionario \"%s\" nao encontrado.\n", nomeBusca);
+                    }
+                }else printf("Base de dados inexistente para criar a arvore B+, crie utilizando a opção 1 do menu!!!\n");
                 break;
             default:
                 printf("\nOpção inválida!");
@@ -282,6 +306,9 @@ int main(){
     fclose(arqIndicePrimario);
     fclose(arqIndicePrimarioNaoOrdenado);
     fclose(arqArvoreBinariaExterna);
+    fclose(arqBMaisMeta);
+    fclose(arqBMaisIndice);
+    fclose(arqBMaisDados);
     fclose(arq);
 
     return 0;
