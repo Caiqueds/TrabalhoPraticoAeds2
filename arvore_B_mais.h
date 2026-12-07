@@ -77,6 +77,21 @@ void insere_no_pai(int rrnPai, int rrnEsq, char *sep, int rrnDir, int filhosSaoF
 void divide_indice(int rrnNo, FILE *arqMeta, FILE *arqIndice, FILE *arqDados);
 
 
+/* remove um funcionário pelo nome; devolve 1 se removeu e 0 se não achou */
+int remove_b_mais(char *nome, FILE *arqMeta, FILE *arqIndice, FILE *arqDados);
+
+/* devolve a posição de rrnFilho no vetor filhos[] do pai */
+int posicao_filho(TNoIndice *pai, int rrnFilho);
+
+/* folha ficou com menos de d registros: redistribui com um irmão ou concatena */
+void trata_underflow_folha(int rrnFolha, FILE *arqMeta, FILE *arqIndice, FILE *arqDados);
+
+/* apaga um separador (e o filho à direita dele) de um nó interno */
+void remove_do_pai(int rrnPai, int posSep, FILE *arqMeta, FILE *arqIndice, FILE *arqDados);
+
+/* nó interno ficou com menos de d separadores: redistribui ou concatena (igual Árvore B) */
+void trata_underflow_indice(int rrnNo, FILE *arqMeta, FILE *arqIndice, FILE *arqDados);
+
 /* lê base_funcionarios.dat e insere cada funcionário na B+ */
 void criar_arvore_b_mais(FILE *arqBase, int nFunc, FILE *arqMeta, FILE *arqIndice, FILE *arqDados);
 

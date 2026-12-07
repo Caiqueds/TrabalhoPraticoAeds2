@@ -44,6 +44,7 @@ static void mostra_menu(void) {
     printf("\nDigite 10 para criar árvores binárias em memória interna e externa.");
     printf("\nDigite 11 para ordenar a base de dados utilizando o método insertion sort em disco. ");
     printf("\nDigite 12 para criar Árvore B+ de prefixo simples. ");
+    printf("\nDigite 13 para remover um funcionário da Árvore B+. ");
 
 }
 
@@ -105,6 +106,7 @@ int main(){
     Lista  * nomes = NULL;
 
     int crioubase = 0;
+    int criouBMais = 0;
 
     while(op!=-1){
         switch (op){
@@ -279,6 +281,7 @@ int main(){
             case (12):
                 if(crioubase==1){
                     criar_arvore_b_mais(arq, nFunc, arqBMaisMeta, arqBMaisIndice, arqBMaisDados);
+                    criouBMais = 1;
                     imprime_indice_b_mais(arqBMaisMeta, arqBMaisIndice, arqBMaisDados);
                     imprime_folhas_b_mais(arqBMaisMeta, arqBMaisIndice, arqBMaisDados);
 
@@ -294,6 +297,19 @@ int main(){
                         }else printf("Funcionario \"%s\" nao encontrado.\n", nomeBusca);
                     }
                 }else printf("Base de dados inexistente para criar a arvore B+, crie utilizando a opção 1 do menu!!!\n");
+                break;
+            case (13):
+                if(criouBMais==1){
+                    char nomeRemove[TAM_NOME];
+                    printf("\nInforme o nome do funcionario a ser removido: ");
+                    scanf(" %199[^\n]", nomeRemove);
+                    normaliza_nome(nomeRemove);
+                    if(remove_b_mais(nomeRemove, arqBMaisMeta, arqBMaisIndice, arqBMaisDados)){
+                        printf("Funcionario \"%s\" removido.\n", nomeRemove);
+                        imprime_indice_b_mais(arqBMaisMeta, arqBMaisIndice, arqBMaisDados);
+                        imprime_folhas_b_mais(arqBMaisMeta, arqBMaisIndice, arqBMaisDados);
+                    }else printf("Funcionario \"%s\" nao encontrado.\n", nomeRemove);
+                }else printf("Arvore B+ inexistente, crie utilizando a opção 12 do menu!!!\n");
                 break;
             default:
                 printf("\nOpção inválida!");

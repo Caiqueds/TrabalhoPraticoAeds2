@@ -319,3 +319,210 @@ void imprime_folhas_b_mais(FILE *arqMeta, FILE *arqIndice, FILE *arqDados){
         rrn = folha.prox;
     }
 }
+
+/* REMOÇÃO */
+
+/* devolve a posição de rrnFilho dentro do vetor filhos[] do pai */
+int posicao_filho(TNoIndice *pai, int rrnFilho){
+    int pos = 0;
+    while(pai->filhos[pos] != rrnFilho) pos++;
+    return pos;
+}
+
+int remove_b_mais(char *nome, FILE *arqMeta, FILE *arqIndice, FILE *arqDados){
+    int rrnFolha = busca_folha_b_mais(nome, arqMeta, arqIndice);
+    TNoFolha folha = le_no_folha(arqDados, rrnFolha);
+
+    int pos = 0;
+    while(pos < folha.m && strcmp(folha.registros[pos].nome, nome) != 0) pos++;
+    if(pos == folha.m) return 0;   /* não está na árvore */
+
+    /* exclusão simples: tira o registro da folha (o separador no índice fica como está) */
+    for(int i = pos; i < folha.m - 1; i++)
+        folha.registros[i] = folha.registros[i + 1];
+    folha.m--;
+    salva_no_folha(&folha, arqDados, rrnFolha);
+
+    /* a raiz pode ficar com menos de d; as outras folhas não */
+    if(folha.pai != NULO && folha.m < ORDEM_D)
+        trata_underflow_folha(rrnFolha, arqMeta, arqIndice, arqDados);
+
+    return 1;
+}
+
+void trata_underflow_folha(int rrnFolha, FILE *arqMeta, FILE *arqIndice, FILE *arqDados){
+    TNoFolha folha = le_no_folha(arqDados, rrnFolha);
+    int rrnPai = folha.pai;
+    TNoIndice pai = le_no_indice(arqIndice, rrnPai);
+    int pos = posicao_filho(&pai, rrnFolha);
+
+    /* 1) REDISTRIBUIÇÃO com o irmão da esquerda (pega o último registro dele) */
+    if(pos > 0){
+        int rrnEsq = pai.filhos[pos - 1];
+        TNoFolha esq = le_no_folha(arqDados, rrnEsq);
+        if(esq.m > ORDEM_D){
+            for(int i = folha.m; i > 0; i--)
+                folha.registros[i] = folha.registros[i - 1];
+            folha.registros[0] = esq.registros[esq.m - 1];
+            folha.m++;
+            esq.m--;
+
+            /* o separador entre as duas folhas muda */
+            encontra_separador(esq.registros[esq.m - 1].nome, folha.registros[0].nome, pai.separadores[pos - 1]);
+
+            salva_no_folha(&esq, arqDados, rrnEsq);
+            salva_no_folha(&folha, arqDados, rrnFolha);
+            salva_no_indice(&pai, arqIndice, rrnPai);
+            return;
+        }
+    }
+
+    /* 1) REDISTRIBUIÇÃO com o irmão da direita (pega o primeiro registro dele) */
+    if(pos < pai.m){
+        int rrnDir = pai.filhos[pos + 1];
+        TNoFolha dir = le_no_folha(arqDados, rrnDir);
+        if(dir.m > ORDEM_D){
+            folha.registros[folha.m] = dir.registros[0];
+            folha.m++;
+            for(int i = 0; i < dir.m - 1; i++)
+                dir.registros[i] = dir.registros[i + 1];
+            dir.m--;
+
+            encontra_separador(folha.registros[folha.m - 1].nome, dir.registros[0].nome, pai.separadores[pos]);
+
+            salva_no_folha(&dir, arqDados, rrnDir);
+            salva_no_folha(&folha, arqDados, rrnFolha);
+            salva_no_indice(&pai, arqIndice, rrnPai);
+            return;
+        }
+    }
+
+    /* 2) CONCATENAÇÃO: junta a folha da direita na da esquerda.
+          O separador entre elas NÃO desce (na folha ele é só apagado do pai). */
+    int posEsq = (pos > 0) ? pos - 1 : pos;
+    int rrnE = pai.filhos[posEsq];
+    int rrnD = pai.filhos[posEsq + 1];
+    TNoFolha e = le_no_folha(arqDados, rrnE);
+    TNoFolha d = le_no_folha(arqDados, rrnD);
+
+    for(int i = 0; i < d.m; i++)
+        e.registros[e.m + i] = d.registros[i];
+    e.m += d.m;
+    e.prox = d.prox;          /* mantém o encadeamento das folhas */
+    salva_no_folha(&e, arqDados, rrnE);
+
+    d.m = 0;                  /* folha da direita deixa de ser usada */
+    d.prox = NULO;
+    salva_no_folha(&d, arqDados, rrnD);
+
+    remove_do_pai(rrnPai, posEsq, arqMeta, arqIndice, arqDados);
+}
+
+void remove_do_pai(int rrnPai, int posSep, FILE *arqMeta, FILE *arqIndice, FILE *arqDados){
+    TNoIndice pai = le_no_indice(arqIndice, rrnPai);
+
+    /* tira separadores[posSep] e o filho da direita dele (filhos[posSep + 1]) */
+    for(int i = posSep; i < pai.m - 1; i++){
+        strcpy(pai.separadores[i], pai.separadores[i + 1]);
+        pai.filhos[i + 1] = pai.filhos[i + 2];
+    }
+    pai.m--;
+    salva_no_indice(&pai, arqIndice, rrnPai);
+
+    if(pai.pai == NULO){
+        /* é a raiz: se ficou sem separador, o único filho vira a nova raiz */
+        if(pai.m == 0){
+            TMetadados meta = le_metadados(arqMeta);
+            meta.raiz = pai.filhos[0];
+            meta.raiz_eh_folha = pai.aponta_folha;
+            salva_metadados(&meta, arqMeta);
+            atualiza_pai(pai.filhos[0], NULO, pai.aponta_folha, arqIndice, arqDados);
+        }
+        return;
+    }
+
+    if(pai.m < ORDEM_D)
+        trata_underflow_indice(rrnPai, arqMeta, arqIndice, arqDados);
+}
+
+void trata_underflow_indice(int rrnNo, FILE *arqMeta, FILE *arqIndice, FILE *arqDados){
+    TNoIndice no = le_no_indice(arqIndice, rrnNo);
+    int rrnPai = no.pai;
+    TNoIndice pai = le_no_indice(arqIndice, rrnPai);
+    int pos = posicao_filho(&pai, rrnNo);
+
+    /* 1) REDISTRIBUIÇÃO com o irmão da esquerda (igual Árvore B:
+          separador do pai desce, último separador do irmão sobe) */
+    if(pos > 0){
+        int rrnEsq = pai.filhos[pos - 1];
+        TNoIndice esq = le_no_indice(arqIndice, rrnEsq);
+        if(esq.m > ORDEM_D){
+            for(int i = no.m; i > 0; i--)
+                strcpy(no.separadores[i], no.separadores[i - 1]);
+            for(int i = no.m + 1; i > 0; i--)
+                no.filhos[i] = no.filhos[i - 1];
+
+            strcpy(no.separadores[0], pai.separadores[pos - 1]);
+            no.filhos[0] = esq.filhos[esq.m];
+            no.m++;
+
+            strcpy(pai.separadores[pos - 1], esq.separadores[esq.m - 1]);
+            esq.m--;
+
+            salva_no_indice(&esq, arqIndice, rrnEsq);
+            salva_no_indice(&no, arqIndice, rrnNo);
+            salva_no_indice(&pai, arqIndice, rrnPai);
+            atualiza_pai(no.filhos[0], rrnNo, no.aponta_folha, arqIndice, arqDados);
+            return;
+        }
+    }
+
+    /* 1) REDISTRIBUIÇÃO com o irmão da direita */
+    if(pos < pai.m){
+        int rrnDir = pai.filhos[pos + 1];
+        TNoIndice dir = le_no_indice(arqIndice, rrnDir);
+        if(dir.m > ORDEM_D){
+            strcpy(no.separadores[no.m], pai.separadores[pos]);
+            no.filhos[no.m + 1] = dir.filhos[0];
+            no.m++;
+
+            strcpy(pai.separadores[pos], dir.separadores[0]);
+
+            for(int i = 0; i < dir.m - 1; i++)
+                strcpy(dir.separadores[i], dir.separadores[i + 1]);
+            for(int i = 0; i < dir.m; i++)
+                dir.filhos[i] = dir.filhos[i + 1];
+            dir.m--;
+
+            salva_no_indice(&dir, arqIndice, rrnDir);
+            salva_no_indice(&no, arqIndice, rrnNo);
+            salva_no_indice(&pai, arqIndice, rrnPai);
+            atualiza_pai(no.filhos[no.m], rrnNo, no.aponta_folha, arqIndice, arqDados);
+            return;
+        }
+    }
+
+    /* 2) CONCATENAÇÃO de nós internos (igual Árvore B):
+          esquerdo + separador do pai (desce) + direito */
+    int posEsq = (pos > 0) ? pos - 1 : pos;
+    int rrnE = pai.filhos[posEsq];
+    int rrnD = pai.filhos[posEsq + 1];
+    TNoIndice e = le_no_indice(arqIndice, rrnE);
+    TNoIndice d = le_no_indice(arqIndice, rrnD);
+
+    strcpy(e.separadores[e.m], pai.separadores[posEsq]);
+    e.m++;
+    for(int i = 0; i < d.m; i++)
+        strcpy(e.separadores[e.m + i], d.separadores[i]);
+    for(int i = 0; i <= d.m; i++){
+        e.filhos[e.m + i] = d.filhos[i];
+        atualiza_pai(d.filhos[i], rrnE, d.aponta_folha, arqIndice, arqDados);
+    }
+    e.m += d.m;
+    salva_no_indice(&e, arqIndice, rrnE);
+
+    d.m = 0;                  /* nó da direita deixa de ser usado */
+    salva_no_indice(&d, arqIndice, rrnD);
+
+    remove_do_pai(rrnPai, posEsq, arqMeta, arqIndice, arqDados);
+}
