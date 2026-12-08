@@ -10,6 +10,7 @@
                       "type":  "cppbuild",
                       "args":  [
                                    "-g",
+                                   "arvore_B_mais.c",
                                    "arvore_binaria.c",
                                    "funcionario.c",
                                    "intercalacao.c",
